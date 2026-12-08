@@ -96,7 +96,16 @@ class T_Command
                     continue;
                 }
 
-                $arguments[$name] = $value ?? array_shift($argv);
+                // Ein explizit gesetzter Parameter darf nicht auf den Default zurückfallen.
+                if ($value === null) {
+                    $next = $argv[0] ?? null;
+                    if ($next === null || (str_starts_with($next, '-') && $next !== '-' && ! is_numeric($next))) {
+                        throw new CliException("Missing value for parameter $name.");
+                    }
+                    $value = array_shift($argv);
+                }
+
+                $arguments[$name] = $value;
                 continue;
             }
             if (str_starts_with($cur, "-")) {

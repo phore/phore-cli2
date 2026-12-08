@@ -24,6 +24,13 @@ class CreateAction
         echo $this->workspace . ':' . $templateDir;
     }
 
+    public function filter(
+        #[CliParameter('year')] ?string $year = null,
+        #[CliParameter('force')] bool $force = false,
+    ): void {
+        echo ($year === null ? 'all' : '[' . $year . ']') . ($force ? ':force' : '');
+    }
+
     public function inspect(array $argv): void
     {
         echo implode(',', $argv);
@@ -339,6 +346,60 @@ class CliApplicationSpec extends ObjectBehavior
         }
         if ($set->getNumberOfParameters() < $group->getNumberOfParameters()) {
             throw new \RuntimeException('T_CommandSet::getHelp() must remain compatible with T_CommandGroup::getHelp().');
+        }
+    }
+
+    public function it_rejects_missing_values_for_optional_and_required_action_options(): void
+    {
+        $this->addClass(CreateAction::class);
+
+        $this->shouldThrow(new CliException('Missing value for parameter --year.'))
+            ->during('run', [['tool', 'project', 'filter', '--year']]);
+        $this->shouldThrow(new CliException('Missing value for parameter --year.'))
+            ->during('run', [['tool', 'project', 'filter', '--year', '--force']]);
+        $this->shouldThrow(new CliException('Missing value for parameter --year.'))
+            ->during('run', [['tool', 'project', 'filter', '--year', '-x']]);
+        $this->shouldThrow(new CliException('Missing value for parameter --template-dir.'))
+            ->during('run', [['tool', 'project', 'create', '--template-dir']]);
+    }
+
+    public function it_rejects_missing_values_for_scope_options(): void
+    {
+        $this->addClass(CreateAction::class);
+
+        $this->shouldThrow(new CliException('Missing value for parameter --workspace.'))
+            ->during('run', [['tool', 'project', '--workspace']]);
+        $this->shouldThrow(new CliException('Missing value for parameter --workspace.'))
+            ->during('run', [['tool', 'project', '--workspace', '--template-dir=basic', 'create']]);
+    }
+
+    public function it_preserves_defaults_explicit_values_and_boolean_flags(): void
+    {
+        $this->addClass(CreateAction::class);
+
+        foreach ([
+            [[], 'all'],
+            [['--year', '2026'], '[2026]'],
+            [['--year=2026'], '[2026]'],
+            [['--year='], '[]'],
+            [['--year', ''], '[]'],
+            [['--year', '-1'], '[-1]'],
+            [['--year', '-'], '[-]'],
+            [['--year=--literal'], '[--literal]'],
+            [['--force'], 'all:force'],
+            [['--force', '--year', '2026'], '[2026]:force'],
+            [['--year', '2026', '--force'], '[2026]:force'],
+        ] as [$options, $expected]) {
+            ob_start();
+            try {
+                $this->run(['tool', 'project', 'filter', ...$options]);
+                $output = ob_get_contents();
+            } finally {
+                ob_end_clean();
+            }
+            if (trim($output) !== $expected) {
+                throw new \RuntimeException('Unexpected filter output for ' . json_encode($options));
+            }
         }
     }
 
